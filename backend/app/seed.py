@@ -1,5 +1,5 @@
 from app.db import 连接
-from app.modules import 边缓栈
+from app.modules import 边缓栈, 只读环禁升
 
 空桩说明 = {
     "半截清缓回滚": "空桩待实装",
@@ -11,7 +11,6 @@ from app.modules import 边缓栈
     "满环拒新闸": "空桩待实装",
     "补传超时作废": "空桩待实装",
     "云落哈希对拍": "空桩待实装",
-    "只读环禁升": "空桩待实装",
     "帧序空洞搁置": "空桩待实装",
     "清缓忙点拒": "空桩待实装",
     "邻环禁借容": "空桩待实装",
@@ -31,6 +30,7 @@ def 初始化库() -> None:
     c = 连接()
     try:
         边缓栈.初始化(c)
+        c.execute("DELETE FROM 空桩 WHERE 名='只读环禁升'")
         for 名, 说明 in 空桩说明.items():
             c.execute(
                 "INSERT OR IGNORE INTO 空桩(名,说明,态) VALUES(?,?,?)",
@@ -40,5 +40,7 @@ def 初始化库() -> None:
             边缓栈.清场归零(c)
         else:
             c.commit()
+        # 拉起核钉：半截钉一律清回未声明态，禁假只读绿
+        只读环禁升.拉起核钉(c)
     finally:
         c.close()

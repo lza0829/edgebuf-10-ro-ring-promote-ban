@@ -24,9 +24,14 @@ export default function 缓核对() {
       {k && (
         <ul className="徽">
           <li><b>{k.核对位}</b><span>核对位</span></li>
+          <li><b>{k.核对点}</b><span>核对点</span></li>
+          <li><b>{k.环号}</b><span>环号</span></li>
           <li><b>{String(k.环占用对齐)}</b><span>环占用对齐</span></li>
           <li><b>{String(k.水位未越尾)}</b><span>水位未越尾</span></li>
           <li><b>{String(k.半截脏)}</b><span>半截脏</span></li>
+          <li><b>{String(k.只读钉有无)}</b><span>只读钉有无</span></li>
+          <li><b>{String(k.徽钉齐)}</b><span>徽钉齐</span></li>
+          <li><b>{k.升写结果}</b><span>升写结果</span></li>
           <li><b>{k.云落行}</b><span>云落行</span></li>
         </ul>
       )}

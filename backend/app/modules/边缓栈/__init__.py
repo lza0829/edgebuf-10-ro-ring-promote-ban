@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS 缓环仓 (
   已用 INTEGER NOT NULL DEFAULT 0,
   头序 INTEGER NOT NULL DEFAULT 0,
   尾序 INTEGER NOT NULL DEFAULT 0,
+  只读徽 INTEGER NOT NULL DEFAULT 0,
   建时 TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS 入帧簿 (
@@ -85,6 +86,20 @@ CREATE TABLE IF NOT EXISTS 云落册 (
   云摘要 TEXT NOT NULL,
   落时 TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS 只钉表 (
+  钉号 TEXT PRIMARY KEY,
+  环号 TEXT NOT NULL UNIQUE,
+  只读徽 INTEGER NOT NULL DEFAULT 1,
+  钉时 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS 升写账 (
+  账号 TEXT PRIMARY KEY,
+  环号 TEXT NOT NULL,
+  到序 INTEGER,
+  结果 TEXT NOT NULL,
+  错码 TEXT NOT NULL DEFAULT '',
+  记时 TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS 空桩 (
   名 TEXT PRIMARY KEY,
   说明 TEXT NOT NULL DEFAULT '',
@@ -92,11 +107,14 @@ CREATE TABLE IF NOT EXISTS 空桩 (
 );
 """
     )
+    列 = [r[1] for r in c.execute("PRAGMA table_info(缓环仓)").fetchall()]
+    if "只读徽" not in 列:
+        c.execute("ALTER TABLE 缓环仓 ADD COLUMN 只读徽 INTEGER NOT NULL DEFAULT 0")
 
 
 def 清场归零(c) -> dict:
     初始化(c)
-    for t in ("云落册", "补传轨", "溢弃账", "溢弃策", "水位钉", "入帧簿", "缓环仓", "边节点"):
+    for t in ("升写账", "只钉表", "云落册", "补传轨", "溢弃账", "溢弃策", "水位钉", "入帧簿", "缓环仓", "边节点"):
         c.execute(f"DELETE FROM {t}")
     ts = 现在()
     c.execute(
@@ -127,6 +145,7 @@ def 清场归零(c) -> dict:
 def 情览(c) -> dict:
     环 = c.execute("SELECT * FROM 缓环仓 WHERE 环号='环-节甲'").fetchone()
     水 = c.execute("SELECT * FROM 水位钉 WHERE 环号='环-节甲'").fetchone()
+    钉 = c.execute("SELECT 1 FROM 只钉表 WHERE 环号='环-节甲'").fetchone()
     return {
         "节点数": c.execute("SELECT COUNT(*) FROM 边节点").fetchone()[0],
         "在线数": c.execute("SELECT COUNT(*) FROM 边节点 WHERE 态='在线'").fetchone()[0],
@@ -134,6 +153,8 @@ def 情览(c) -> dict:
         "环容量": 环["容量"] if 环 else 0,
         "已确认序": 水["已确认序"] if 水 else 0,
         "悬空序": 水["悬空序"] if 水 else 0,
+        "只读徽": "亮" if (环 and 环["只读徽"]) else "灭",
+        "只读钉": "有" if 钉 else "无",
         "在环帧": c.execute("SELECT COUNT(*) FROM 入帧簿 WHERE 态='在环'").fetchone()[0],
         "溢弃行": c.execute("SELECT COUNT(*) FROM 溢弃账").fetchone()[0],
         "补传窗": c.execute("SELECT COUNT(*) FROM 补传轨 WHERE 态='开'").fetchone()[0],
@@ -153,6 +174,9 @@ def 灌一撮帧(c, 条数: int = 3, 环号: str = "环-节甲") -> dict:
     节 = c.execute("SELECT * FROM 边节点 WHERE 节点号=?", (环["节点号"],)).fetchone()
     if not 节 or 节["态"] != "在线":
         raise 边缓异常("离线拒入帧")
+    from app.modules import 只读环禁升
+
+    只读环禁升.可写灌闸(c, 环号)
     策 = c.execute("SELECT * FROM 溢弃策 WHERE 环号=?", (环号,)).fetchone()
     策略 = 策["策略"] if 策 else "拒新"
     写入 = []
@@ -338,6 +362,10 @@ def 半截清缓(c, 环号: str = "环-节甲") -> dict:
 def 缓核对(c, 环号: str = "环-节甲") -> dict:
     环 = _环(c, 环号)
     水 = c.execute("SELECT * FROM 水位钉 WHERE 环号=?", (环号,)).fetchone()
+    钉 = c.execute("SELECT * FROM 只钉表 WHERE 环号=?", (环号,)).fetchone()
+    末升 = c.execute(
+        "SELECT * FROM 升写账 WHERE 环号=? ORDER BY rowid DESC LIMIT 1", (环号,)
+    ).fetchone()
     在环 = c.execute(
         "SELECT COUNT(*) FROM 入帧簿 WHERE 环号=? AND 态='在环'", (环号,)
     ).fetchone()[0]
@@ -347,6 +375,7 @@ def 缓核对(c, 环号: str = "环-节甲") -> dict:
     位通 = 环["已用"] == 在环
     水通 = 水 is not None and 水["已确认序"] <= 环["尾序"]
     云通 = 云落 >= 0
+    徽钉齐 = bool(环["只读徽"]) == bool(钉)
     半截脏 = (
         在环 == 0
         and 水 is not None
@@ -361,12 +390,19 @@ def 缓核对(c, 环号: str = "环-节甲") -> dict:
         ).fetchone()[0]
         == 0
     )
-    ok = 位通 and 水通 and 云通 and not 半截脏
+    ok = 位通 and 水通 and 云通 and 徽钉齐 and not 半截脏
     return {
         "核对位": "通过" if ok else "未过",
+        "核对点": "只读环禁升",
+        "环号": 环号,
         "环占用对齐": 位通,
         "水位未越尾": 水通,
         "半截脏": 半截脏,
+        "只读徽": bool(环["只读徽"]),
+        "只读钉有无": 钉 is not None,
+        "徽钉齐": 徽钉齐,
+        "升写结果": 末升["结果"] if 末升 else "无",
+        "升写错码": 末升["错码"] if 末升 else "",
         "云落行": 云落,
         "情览": 情览(c),
     }
@@ -382,6 +418,8 @@ def 列表(c, 表: str) -> list[dict]:
         "溢弃账",
         "补传轨",
         "云落册",
+        "只钉表",
+        "升写账",
         "空桩",
     }
     if 表 not in 允许:

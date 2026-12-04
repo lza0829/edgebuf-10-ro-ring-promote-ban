@@ -109,6 +109,15 @@ button.次 {
 button.珀 { background: var(--珀); color: #1a1505; border-color: var(--珀深); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 .错 { color: #a33b2b; font-weight: 700; margin: 8px 0; }
+.钉亮, .钉灭 {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.钉亮 { background: var(--珀); color: #1a1505; border: 1px solid var(--珀深); }
+.钉灭 { background: #fff; color: var(--次); border: 1px solid var(--线); }
 .徽 {
   display: inline-flex;
   gap: 14px;

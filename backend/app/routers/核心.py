@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.db import 连接
-from app.modules import 边缓栈
+from app.modules import 边缓栈, 只读环禁升
 
 api = APIRouter()
 
@@ -25,6 +25,15 @@ class 溢策体(BaseModel):
 class 窗体(BaseModel):
     环号: str = "环-节甲"
     窗号: str = ""
+
+
+class 环体(BaseModel):
+    环号: str = "环-节甲"
+
+
+class 升写体(BaseModel):
+    环号: str = "环-节甲"
+    到序: int | None = None
 
 
 def _run(fn, *a, **k):
@@ -85,6 +94,36 @@ def 半截清缓(body: 窗体):
 @api.get("/api/缓核对")
 def 缓核对():
     return _run(边缓栈.缓核对)
+
+
+@api.get("/api/可声明环")
+def 可声明环():
+    return _run(只读环禁升.可声明环)
+
+
+@api.post("/api/声明只读")
+def 声明只读(body: 环体):
+    return _run(只读环禁升.声明只读, body.环号)
+
+
+@api.post("/api/解除只读")
+def 解除只读(body: 环体):
+    return _run(只读环禁升.解除只读, body.环号)
+
+
+@api.post("/api/半截只读钉")
+def 半截只读钉(body: 环体):
+    return _run(只读环禁升.半截只读钉, body.环号)
+
+
+@api.post("/api/拉起核钉")
+def 拉起核钉():
+    return _run(只读环禁升.拉起核钉)
+
+
+@api.post("/api/升写水位")
+def 升写水位(body: 升写体):
+    return _run(只读环禁升.升写水位, body.环号, body.到序)
 
 
 @api.get("/api/列表/{name}")
